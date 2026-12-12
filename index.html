@@ -31,8 +31,176 @@ h1{font-size:clamp(25px,6vw,35px);color:var(--g);margin:28px 0 5px}.en{direction
 <p class="fine">محاكاة مرئية فقط. الصوت اختياري ويعمل بعد ضغطك على الزر.<br>Visual-only simulation. Optional sound plays only when you choose it.</p>
 </main>
 <script>
-(()=>{const bar=document.getElementById('bar'),status=document.getElementById('status'),log=document.getElementById('log'),reveal=document.getElementById('reveal'),restart=document.getElementById('restart'),soundBtn=document.getElementById('sound');let timers=[],soundOn=false,audioContext=null;
-function beep(){if(!soundOn)return;try{audioContext=audioContext||new(window.AudioContext||window.webkitAudioContext)();if(audioContext.state==='suspended')audioContext.resume();const osc=audioContext.createOscillator(),gain=audioContext.createGain();osc.type='sine';osc.frequency.value=740;gain.gain.setValueAtTime(.0001,audioContext.currentTime);gain.gain.exponentialRampToValueAtTime(.07,audioContext.currentTime+.025);gain.gain.exponentialRampToValueAtTime(.0001,audioContext.currentTime+.18);osc.connect(gain);gain.connect(audioContext.destination);osc.start();osc.stop(audioContext.currentTime+.2)}catch(e){}}
-function run(){timers.forEach(clearTimeout);timers=[];bar.style.width='0%';reveal.style.display='none';status.textContent='جارٍ تهيئة المحاكاة... / Initializing demo...';log.innerHTML='&gt; Starting visual demo...<br>&gt; No device access requested.';const steps=[[18,'جارٍ فحص واجهة العرض... / Scanning demo interface...','Visual sequence started...'],[39,'جارٍ تحليل بيانات تجريبية... / Analyzing sample data...','Processing fictional sample data...'],[63,'تم العثور على هدف تجريبي! / Demo target detected!','Demo target detected...'],[86,'جارٍ إنهاء المحاكاة... / Finishing simulation...','No connection made...'],[100,'اكتملت المحاكاة / Demo complete','No information collected.']];steps.forEach((s,i)=>timers.push(setTimeout(()=>{bar.style.width=s[0]+'%';status.textContent=s[1];log.innerHTML+=' <br>&gt; '+s[2];beep();if(i===steps.length-1)timers.push(setTimeout(()=>{reveal.style.display='block'},550))},850*(i+1))))}
-restart.addEventListener('click',run);soundBtn.addEventListener('click',()=>{soundOn=!soundOn;soundBtn.setAttribute('aria-pressed',String(soundOn));soundBtn.textContent=soundOn?'إيقاف صوت التنبيه 🔇':'تشغيل صوت التنبيه 🔈';if(soundOn)beep()});run()})();
-</script></body></html>
+(()=>{
+const $=id=>document.getElementById(id);
+const bar=$('bar'),status=$('status'),log=$('log');
+const reveal=$('reveal'),restart=$('restart'),soundBtn=$('sound');
+
+let timers=[];
+let soundOn=false;
+let ctx=null;
+let master=null;
+
+function audioStart(){
+  if(!ctx){
+    ctx=new(window.AudioContext||window.webkitAudioContext)();
+    master=ctx.createGain();
+    master.gain.value=0.8;
+    master.connect(ctx.destination);
+  }
+  if(ctx.state==='suspended')ctx.resume();
+}
+
+function tone(freq,duration,volume=0.12,type='sawtooth',endFreq=null){
+  if(!soundOn||!ctx)return;
+
+  const now=ctx.currentTime;
+  const osc=ctx.createOscillator();
+  const gain=ctx.createGain();
+
+  osc.type=type;
+  osc.frequency.setValueAtTime(freq,now);
+  if(endFreq){
+    osc.frequency.exponentialRampToValueAtTime(
+      endFreq,now+duration
+    );
+  }
+
+  gain.gain.setValueAtTime(0.001,now);
+  gain.gain.exponentialRampToValueAtTime(volume,now+0.035);
+  gain.gain.exponentialRampToValueAtTime(0.001,now+duration);
+
+  osc.connect(gain);
+  gain.connect(master);
+  osc.start(now);
+  osc.stop(now+duration+0.04);
+}
+
+function noise(duration=0.18,volume=0.045){
+  if(!soundOn||!ctx)return;
+
+  const length=Math.floor(ctx.sampleRate*duration);
+  const buffer=ctx.createBuffer(1,length,ctx.sampleRate);
+  const data=buffer.getChannelData(0);
+
+  for(let i=0;i<length;i++){
+    data[i]=(Math.random()*2-1)*Math.pow(1-i/length,2);
+  }
+
+  const source=ctx.createBufferSource();
+  const gain=ctx.createGain();
+
+  source.buffer=buffer;
+  gain.gain.value=volume;
+
+  source.connect(gain);
+  gain.connect(master);
+  source.start();
+}
+
+function startup(){
+  tone(65,0.8,0.18,'sawtooth',130);
+  setTimeout(()=>tone(190,0.4,0.10,'triangle',70),250);
+  setTimeout(()=>noise(0.25),450);
+  setTimeout(()=>tone(420,0.3,0.08,'square',210),600);
+}
+
+function digital(){
+  tone(850,0.10,0.07,'square',480);
+  setTimeout(()=>tone(330,0.16,0.09,'triangle',170),100);
+  setTimeout(()=>noise(0.12,0.035),170);
+  setTimeout(()=>tone(620,0.10,0.06,'square',900),260);
+}
+
+function alarm(){
+  tone(520,0.65,0.13,'sawtooth',1050);
+  setTimeout(()=>tone(1050,0.45,0.11,'square',620),350);
+  setTimeout(()=>noise(0.30,0.05),700);
+  setTimeout(()=>tone(130,0.7,0.14,'triangle',55),850);
+}
+
+function finish(){
+  tone(90,0.75,0.14,'sawtooth',45);
+  setTimeout(()=>tone(440,0.35,0.08,'triangle',880),300);
+  setTimeout(()=>tone(880,0.5,0.07,'sine',440),650);
+}
+
+function effect(i){
+  if(!soundOn)return;
+  if(i===0)startup();
+  else if(i===2)alarm();
+  else if(i===4)finish();
+  else digital();
+}
+
+function run(){
+  timers.forEach(clearTimeout);
+  timers=[];
+
+  bar.style.width='0%';
+  reveal.style.display='none';
+  status.textContent='جارٍ تهيئة المحاكاة... / Initializing demo...';
+  log.innerHTML='&gt; Starting visual demo...<br>&gt; No device access requested.';
+
+  const steps=[
+    [18,'جارٍ فحص واجهة العرض... / Scanning demo interface...','Visual sequence started...'],
+    [39,'جارٍ تحليل بيانات تجريبية... / Analyzing sample data...','Processing fictional sample data...'],
+    [63,'تم العثور على هدف تجريبي! / Demo target detected!','Demo target detected...'],
+    [86,'جارٍ إنهاء المحاكاة... / Finishing simulation...','No connection made...'],
+    [100,'اكتملت المحاكاة / Demo complete','No information collected.']
+  ];
+
+  steps.forEach((s,i)=>{
+    timers.push(setTimeout(()=>{
+      bar.style.width=s[0]+'%';
+      status.textContent=s[1];
+      log.innerHTML+=' <br>&gt; '+s[2];
+      effect(i);
+
+      if(i===4){
+        timers.push(setTimeout(()=>{
+          reveal.style.display='block';
+        },650));
+      }
+    },850*(i+1)));
+  });
+}
+
+function enableSound(){
+  if(soundOn)return;
+  soundOn=true;
+  audioStart();
+
+  soundBtn.setAttribute('aria-pressed','true');
+  soundBtn.textContent='إيقاف صوت التنبيه 🔇';
+
+  startup();
+}
+
+soundBtn.addEventListener('click',()=>{
+  if(soundOn){
+    soundOn=false;
+    if(master)master.gain.setTargetAtTime(
+      0,ctx.currentTime,0.04
+    );
+    soundBtn.setAttribute('aria-pressed','false');
+    soundBtn.textContent='تشغيل صوت التنبيه 🔈';
+  }else{
+    enableSound();
+    if(master)master.gain.setTargetAtTime(
+      0.8,ctx.currentTime,0.04
+    );
+  }
+});
+
+document.addEventListener('pointerdown',()=>{
+  if(!soundOn)enableSound();
+},{once:true});
+
+restart.addEventListener('click',run);
+
+run();
+})();
+</script>
+
+</body></html>
